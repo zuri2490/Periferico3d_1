@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.82/Build/Cesium/Cesium.js"></script>
+    <link
+      href="https://cesium.com/downloads/cesiumjs/releases/1.82/Build/Cesium/Widgets/widgets.css"
+      rel="stylesheet"
+    />
+    <style>
+      #controls {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(255, 255, 255, 0.8);
+        padding: 10px;
+        border-radius: 5px;
+        width: 150px;
+        text-align: center;
+        z-index: 1000;
+      }
+      button {
+        display: block;
+        width: 100%;
+        margin-bottom: 5px;
+        padding: 8px;
+        font-size: 14px;
+        cursor: pointer;
+        background-color: white;
+        border: 1px solid #ddd;
+        color: #333;
+      }
+      button:hover {
+        background-color: #f0f0f0;
+      }
+      .mapillary-container {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        width: 520px;
+        height: 360px;
+        z-index: 1000;
+      }
+      .mapillary-container iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="cesiumContainer"></div>
+    <div id="controls">
+      <h3>Control de Capas</h3>
+    </div>
+    <div class="mapillary-container">
+      <iframe src="https://www.mapillary.com/embed?map_style=Mapillary%20light&image_key=466408457761130&x=0.5000000000000003&y=0.5&style=split"></iframe>
+    </div>
+    <script>
+      // Token de acceso de Cesium Ion
+      Cesium.Ion.defaultAccessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJkYTZkZDQ5Mi00ZmRlLTQzNWYtOTJkNS01ZDg5Yjk2YTdjZGYiLCJpZCI6MjUwNzU5LCJpYXQiOjE3Mjk4NzA5MzJ9.0zST0JTvrQSinOeD831E3fP8U_V8Yq9ecUwalap2pQ8";
+
+      // Crear el visor de Cesium
+      const viewer = new Cesium.Viewer("cesiumContainer", {
+        shouldAnimate: true,
+      });
+
+      // Funciones de altura
+      function getRandomHeight(min, max) {
+        return Math.random() * (max - min) + min;
+      }
+
+       function applyHeights(dataSource, assetId) {
+    const entities = dataSource.entities.values;
+    for (const entity of entities) {
+      if (entity.polygon) {
+        // Altura según el tipo de recurso
+        if (assetId === 3258058) { // Construcciones
+          entity.polygon.extrudedHeight = new Cesium.ConstantProperty(getRandomHeight(3, 10));
+          entity.polygon.material = new Cesium.ColorMaterialProperty(
+            Cesium.Color.fromRandom({
+              red: 0.1,
+              maximumGreen: 0.5,
+              minimumBlue: 0.5,
+              alpha: 0.5 // Cambiado de 1.0 a 0.5 para transparencia (50% opaco)
+            })
+          );
+        } else if (assetId === 3258076) { // Árboles
+          //... código existente sin cambios ...
+        }
+      }
+    }
+  }
+
+      // Configuración de vista inicial
+      const centerLongitude = -99.236888;
+      const centerLatitude = 19.498771;
+      const centerHeight = 30.0;
+      viewer.camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(centerLongitude, centerLatitude, centerHeight),
+        orientation: {
+          heading: Cesium.Math.toRadians(0),
+          pitch: Cesium.Math.toRadians(-35),
+          roll: 0.0,
+        },
+      });
+
+      // Rotación automática
+      let isRotating = true;
+      function rotateCamera() {
+        if (!isRotating) return;
+        viewer.camera.setView({
+          destination: Cesium.Cartesian3.fromDegrees(centerLongitude, centerLatitude, centerHeight),
+          orientation: {
+            heading: viewer.camera.heading + Cesium.Math.toRadians(0.1),
+            pitch: Cesium.Math.toRadians(-15),
+            roll: 0.0,
+          },
+        });
+        requestAnimationFrame(rotateCamera);
+      }
+      rotateCamera();
+
+      // Detener rotación al hacer clic
+      viewer.scene.canvas.addEventListener("click", () => (isRotating = false));
+
+      // Recursos
+      const kmlResources = [
+        { id: 3283155, name: "Antena Telefonica" },
+        { id: 3258160, name: "Arbol" },
+        { id: 3283165, name: "Cabina Wifi" },
+        { id:3283172, name: "Camara" },
+        { id:3286333, name: "Cable" },
+        { id: 3258058, name: "Construcciones" },
+        { id: 3286119, name: "Coladera" },
+        { id: 3283180, name: "Espectacular" },
+        { id: 3286286, name: "Luminarias" },
+        { id: 3286311, name: "Paso Peatonal" },
+        { id: 3286293, name: "Parada bus" },
+        { id: 3286303, name: "Parquimetro" },
+        { id: 3283176, name: "Poste de Luz" },
+        { id: 3286318, name: "Señalamiento" },
+        { id: 3286323, name: "Tapa de Registro" },
+        { id: 3286327, name: "Telefono Publico" },
+        { id: 3283158, name: "Base de Taxi" }
+      ];
+      const tilesetResources = [
+        { id: 2793336, name: "Tileset 1" },
+        { id: 2793327, name: "Tileset 2" }
+      ];
+
+      // Carga de capas
+      async function loadKmlData() {
+        const controls = document.getElementById("controls");
+        for (const { id, name } of kmlResources) {
+          try {
+            const resource = await Cesium.IonResource.fromAssetId(id);
+            const dataSource = await Cesium.KmlDataSource.load(resource, {
+              camera: viewer.scene.camera,
+              canvas: viewer.scene.canvas,
+            });
+            
+            applyHeights(dataSource, id);
+            viewer.dataSources.add(dataSource);
+            
+            const button = document.createElement("button");
+            button.textContent = `${dataSource.show ? "Ocultar" : "Mostrar"} ${name}`;
+            button.onclick = () => {
+              dataSource.show = !dataSource.show;
+              button.textContent = `${dataSource.show ? "Ocultar" : "Mostrar"} ${name}`;
+            };
+            controls.appendChild(button);
+          } catch (error) {
+            console.error(`Error cargando ${name}:`, error);
+          }
+        }
+      }
+
+      async function loadTilesets() {
+        const controls = document.getElementById("controls");
+        for (const { id, name } of tilesetResources) {
+          try {
+            const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(id);
+            viewer.scene.primitives.add(tileset);
+            
+            const button = document.createElement("button");
+            button.textContent = `${tileset.show ? "Apagar" : "Prender"} ${name}`;
+            button.onclick = () => {
+              tileset.show = !tileset.show;
+              button.textContent = `${tileset.show ? "Apagar" : "Prender"} ${name}`;
+            };
+            controls.appendChild(button);
+          } catch (error) {
+            console.error(`Error cargando ${name}:`, error);
+          }
+        }
+      }
+
+      loadKmlData();
+      loadTilesets();
+    </script>
+  </body>
+</html>
